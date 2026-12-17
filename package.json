@@ -1,0 +1,16 @@
+{
+  "name": "waf-onnx-server",
+  "version": "1.0.0",
+  "description": "Express API that classifies payloads as benign / SQLi / XSS / LFI using ONNX CNN models",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node scripts/smoke-test.js",
+    "evaluate": "node scripts/evaluate.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^4.19.2",
+    "onnxruntime-node": "^1.20.0"
+  }
+}

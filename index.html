@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WAF Model Tester</title>
+    <style>
+        :root {
+            --bg: #f6f7f9;
+            --surface: #fff;
+            --text: #1b1f24;
+            --muted: #5f6b7a;
+            --border: #e2e5ea;
+            --ok: #1a7f4b;
+            --ok-bg: #e3f5ec;
+            --bad: #c62828;
+            --bad-bg: #fdeaea;
+            --warn: #9a6700;
+            --warn-bg: #fff4d6;
+            --accent: #2457d6;
+            --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #12151a;
+                --surface: #1b2027;
+                --text: #e8ebef;
+                --muted: #98a3b1;
+                --border: #2c333c;
+                --ok: #4cc58a;
+                --ok-bg: #153325;
+                --bad: #ff7b72;
+                --bad-bg: #3a1c1c;
+                --warn: #e3b341;
+                --warn-bg: #3a2f12;
+                --accent: #7aa2ff;
+            }
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+
+        .wrap {
+            max-width: 1150px;
+            margin: 0 auto;
+            padding: 24px 16px 56px;
+        }
+
+        header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        h1 {
+            font-size: 20px;
+            margin: 0;
+        }
+
+        .sub {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .server {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .server input {
+            width: 230px;
+        }
+
+        .dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: var(--muted);
+        }
+
+        .dot.up {
+            background: var(--ok);
+        }
+
+        .dot.down {
+            background: var(--bad);
+        }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-bottom: 16px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 170px;
+            resize: vertical;
+            font: 13px/1.5 var(--mono);
+        }
+
+        textarea,
+        input[type=text] {
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 10px;
+        }
+
+        input[type=text] {
+            font: 13px var(--mono);
+        }
+
+        button {
+            font: inherit;
+            color: var(--text);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 7px 14px;
+            cursor: pointer;
+        }
+
+        button:hover:not(:disabled) {
+            border-color: var(--accent);
+        }
+
+        button:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+
+        button.primary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+            align-items: center;
+        }
+
+        .spacer {
+            flex: 1;
+        }
+
+        .banner {
+            display: none;
+            margin-bottom: 14px;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+
+        .banner.show {
+            display: block;
+        }
+
+        .banner.err {
+            background: var(--bad-bg);
+            color: var(--bad);
+        }
+
+        .banner.warn {
+            background: var(--warn-bg);
+            color: var(--warn);
+        }
+
+        .banner ul {
+            margin: 6px 0 0;
+            padding-left: 18px;
+            font-family: var(--mono);
+            font-size: 12px;
+        }
+
+        .progress {
+            height: 6px;
+            background: var(--border);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 12px;
+            display: none;
+        }
+
+        .progress.show {
+            display: block;
+        }
+
+        .progress span {
+            display: block;
+            height: 100%;
+            width: 0;
+            background: var(--accent);
+            transition: width .15s;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+
+        .card .label {
+            color: var(--muted);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+        }
+
+        .card .value {
+            font-size: 24px;
+            font-weight: 650;
+            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .good .value {
+            color: var(--ok);
+        }
+
+        .badc .value {
+            color: var(--bad);
+        }
+
+        h2 {
+            font-size: 14px;
+            margin: 0 0 10px;
+        }
+
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        select {
+            font: inherit;
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 5px 8px;
+        }
+
+        .tbl {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            text-align: left;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: var(--muted);
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border);
+            vertical-align: middle;
+        }
+
+        tr:last-child td {
+            border-bottom: 0;
+        }
+
+        tr.main {
+            cursor: pointer;
+        }
+
+        tr.main:hover td {
+            background: color-mix(in srgb, var(--accent) 6%, transparent);
+        }
+
+        .mono {
+            font-family: var(--mono);
+            font-size: 12.5px;
+        }
+
+        .muted {
+            color: var(--muted);
+        }
+
+        .payload {
+            max-width: 320px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-family: var(--mono);
+            font-size: 12.5px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .badge.malicious {
+            background: var(--bad-bg);
+            color: var(--bad);
+        }
+
+        .badge.benign {
+            background: var(--ok-bg);
+            color: var(--ok);
+        }
+
+        .badge.none,
+        .badge.pending {
+            background: var(--border);
+            color: var(--muted);
+        }
+
+        .res {
+            font-weight: 650;
+            white-space: nowrap;
+        }
+
+        .res.ok {
+            color: var(--ok);
+        }
+
+        .res.no {
+            color: var(--bad);
+        }
+
+        .res.na {
+            color: var(--muted);
+            font-weight: 400;
+        }
+
+        .bar {
+            display: inline-block;
+            vertical-align: middle;
+            width: 70px;
+            height: 6px;
+            background: var(--border);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-right: 6px;
+        }
+
+        .bar span {
+            display: block;
+            height: 100%;
+            background: var(--accent);
+        }
+
+        tr.detail td {
+            background: color-mix(in srgb, var(--text) 3%, transparent);
+        }
+
+        .detail h4 {
+            margin: 0 0 4px;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: var(--muted);
+        }
+
+        .detail pre {
+            margin: 0 0 10px;
+            padding: 8px 10px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font: 12.5px/1.5 var(--mono);
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .empty {
+            padding: 30px;
+            text-align: center;
+            color: var(--muted);
+        }
+
+        .seg {
+            display: inline-flex;
+            flex-wrap: wrap;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .seg button {
+            border: 0;
+            border-radius: 0;
+            background: var(--surface);
+            padding: 6px 12px;
+        }
+
+        .seg button+button {
+            border-left: 1px solid var(--border);
+        }
+
+        .seg button.active {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .gbar {
+            display: inline-block;
+            width: 120px;
+            height: 8px;
+            background: var(--bad-bg);
+            border-radius: 4px;
+            overflow: hidden;
+            vertical-align: middle;
+        }
+
+        .gbar span {
+            display: block;
+            height: 100%;
+            background: var(--ok);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="wrap">
+        <header>
+            <div>
+                <h1>WAF Model Tester</h1>
+                <div class="sub">Paste labelled JSONL, send it to the backend, and see which verdicts were right</div>
+            </div>
+            <div class="server"><span class="dot" id="dot"></span><span id="srvText">Server</span>
+                <input type="text" id="apiUrl" value="http://localhost:3000" spellcheck="false"
+                    aria-label="Backend URL">
+            </div>
+        </header>
+
+        <div class="banner err" id="netErr"></div>
+        <div class="banner warn" id="parseWarn"></div>
+
+        <div class="panel">
+            <textarea id="input" spellcheck="false"
+                placeholder='One JSON object per line, e.g.
+{"id": 1, "attack_type": "sqli", "label": "malicious", "difficulty": "easy", "technique": "tautology", "payload": "&apos; OR &apos;1&apos;=&apos;1"}'></textarea>
+            <div class="actions">
+                <button class="primary" id="runBtn">Classify</button>
+                <button id="stopBtn" disabled>Stop</button>
+                <button id="sampleBtn">Load sample</button>
+                <button id="fileBtn">Load file…</button>
+                <input type="file" id="file" accept=".jsonl,.json,.txt" hidden>
+                <button id="clearBtn">Clear</button>
+                <span class="spacer"></span>
+                <span class="sub" id="lineCount"></span>
+            </div>
+            <div class="progress" id="progress"><span id="progressBar"></span></div>
+        </div>
+
+        <section class="cards" id="cards" hidden>
+            <div class="card">
+                <div class="label">Scored</div>
+                <div class="value" id="cTotal">0</div>
+            </div>
+            <div class="card good">
+                <div class="label">Correct</div>
+                <div class="value" id="cOk">0</div>
+            </div>
+            <div class="card badc">
+                <div class="label">Incorrect</div>
+                <div class="value" id="cBad">0</div>
+            </div>
+            <div class="card">
+                <div class="label">Accuracy</div>
+                <div class="value" id="cAcc">–</div>
+            </div>
+            <div class="card">
+                <div class="label">Precision</div>
+                <div class="value" id="cPrec">–</div>
+            </div>
+            <div class="card">
+                <div class="label">Recall</div>
+                <div class="value" id="cRec">–</div>
+            </div>
+            <div class="card">
+                <div class="label">F1</div>
+                <div class="value" id="cF1">–</div>
+            </div>
+            <div class="card badc">
+                <div class="label">Missed attacks (FN)</div>
+                <div class="value" id="cFN">0</div>
+            </div>
+            <div class="card badc">
+                <div class="label">False alarms (FP)</div>
+                <div class="value" id="cFP">0</div>
+            </div>
+        </section>
+
+        <div class="panel" id="groupPanel" hidden>
+            <div class="row">
+                <h2 style="margin:0">Accuracy breakdown</h2>
+                <label class="sub">Group by <select id="groupBy">
+                        <option value="attack_type">attack_type</option>
+                        <option value="difficulty">difficulty</option>
+                        <option value="technique">technique</option>
+                    </select></label>
+            </div>
+            <div class="tbl">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Group</th>
+                            <th>Correct / Total</th>
+                            <th>Accuracy</th>
+                        </tr>
+                    </thead>
+                    <tbody id="groupRows"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel" id="resPanel" hidden>
+            <div class="row">
+                <div class="seg" id="filters">
+                    <button data-f="all" class="active">All</button><button data-f="ok">Correct</button><button
+                        data-f="bad">Incorrect</button>
+                    <button data-f="FN">Missed (FN)</button><button data-f="FP">False alarm (FP)</button><button
+                        data-f="error">Errors</button>
+                </div>
+                <div class="actions" style="margin:0">
+                    <button id="dlAll">Download results</button><button id="dlBad">Download incorrect only</button>
+                </div>
+            </div>
+            <div class="tbl">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Type</th>
+                            <th>Difficulty</th>
+                            <th>Technique</th>
+                            <th>Payload</th>
+                            <th>Expected</th>
+                            <th>Predicted</th>
+                            <th>Confidence</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rows"></tbody>
+                </table>
+                <div class="empty" id="empty" hidden></div>
+            </div>
+            <div class="sub" id="capNote" style="margin-top:8px"></div>
+        </div>
+    </div>
+
+    <script>
+        const BATCH_SIZE = 50;     // payloads per request to /detect/batch (server max is 100)
+        const RENDER_CAP = 500;    // max table rows drawn at once
+
+        const SAMPLE = [
+            { id: 1, attack_type: 'sqli', label: 'malicious', difficulty: 'easy', technique: 'tautology', payload: "' OR '1'='1" },
+            { id: 2, attack_type: 'sqli', label: 'malicious', difficulty: 'medium', technique: 'union', payload: "1' UNION SELECT username,password FROM users--" },
+            { id: 3, attack_type: 'sqli', label: 'malicious', difficulty: 'hard', technique: 'comment_obfuscation', payload: "1'/**/OR/**/1=1#" },
+            { id: 4, attack_type: 'xss', label: 'malicious', difficulty: 'easy', technique: 'script_tag', payload: '<script>alert(1)<\/script>' },
+            { id: 5, attack_type: 'xss', label: 'malicious', difficulty: 'hard', technique: 'event_handler', payload: '<img src=x onerror=alert(document.cookie)>' },
+            { id: 6, attack_type: 'lfi', label: 'malicious', difficulty: 'easy', technique: 'path_traversal', payload: '../../../../etc/passwd' },
+            { id: 7, attack_type: 'lfi', label: 'malicious', difficulty: 'medium', technique: 'url_encoded', payload: '..%2f..%2f..%2fetc%2fpasswd' },
+            { id: 8, attack_type: 'benign', label: 'benign', difficulty: 'easy', technique: 'plain_path', payload: '/admin?id=1' },
+            { id: 9, attack_type: 'benign', label: 'benign', difficulty: 'medium', technique: 'search_text', payload: 'select a good book for my holiday' },
+        ].map((o) => JSON.stringify(o)).join('\n');
+
+        const $ = (id) => document.getElementById(id);
+        // Everything dynamic goes in via textContent: payloads are attack strings and must never become markup.
+        function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+        const pct = (v) => (v * 100).toFixed(1) + '%';
+        const ratio = (a, b) => (b ? pct(a / b) : '–');
+
+        let rows = [];            // { n, line, rec, expected, resp, error, sent }
+        let filter = 'all';
+        let running = false, cancelled = false;
+        const expanded = new Set();
+
+        // ---------- parsing ----------
+        function toRow(rec, line) {
+            if (!rec || typeof rec !== 'object' || Array.isArray(rec)) throw new Error('not a JSON object');
+            if (typeof rec.payload !== 'string' || !rec.payload.length) throw new Error('missing non-empty "payload" string');
+            const expected = rec.label === 'malicious' || rec.label === 'benign' ? rec.label : null;
+            return { line, rec, expected, resp: null, error: null, sent: false };
+        }
+        function parseInput(text) {
+            const out = [], errors = [], t = text.trim();
+            if (!t) return { out, errors };
+            if (t[0] === '[') {
+                try { JSON.parse(t).forEach((r, i) => { try { out.push(toRow(r, i + 1)); } catch (e) { errors.push(`item ${i + 1}: ${e.message}`); } }); }
+                catch (e) { errors.push('invalid JSON array: ' + e.message); }
+                return { out, errors };
+            }
+            t.split(/\r?\n/).forEach((raw, i) => {
+                const s = raw.trim(); if (!s) return;
+                try { out.push(toRow(JSON.parse(s), i + 1)); } catch (e) { errors.push(`line ${i + 1}: ${e.message}`); }
+            });
+            return { out, errors };
+        }
+
+        // ---------- outcome logic ----------
+        function outcome(r) {
+            if (r.error) return 'error';
+            if (!r.resp) return 'pending';
+            if (!r.expected) return 'unlabeled';
+            const got = r.resp.label;
+            if (got === r.expected) return r.expected === 'malicious' ? 'TP' : 'TN';
+            return r.expected === 'malicious' ? 'FN' : 'FP';
+        }
+        const isCorrect = (o) => o === 'TP' || o === 'TN';
+        const isWrong = (o) => o === 'FN' || o === 'FP';
+
+        // ---------- rendering ----------
+        function renderStats() {
+            const c = { TP: 0, TN: 0, FP: 0, FN: 0 };
+            for (const r of rows) { const o = outcome(r); if (o in c) c[o]++; }
+            const scored = c.TP + c.TN + c.FP + c.FN, ok = c.TP + c.TN, bad = c.FP + c.FN;
+            $('cards').hidden = rows.length === 0;
+            $('cTotal').textContent = scored; $('cOk').textContent = ok; $('cBad').textContent = bad;
+            $('cAcc').textContent = ratio(ok, scored); $('cPrec').textContent = ratio(c.TP, c.TP + c.FP); $('cRec').textContent = ratio(c.TP, c.TP + c.FN);
+            const p = c.TP / (c.TP + c.FP || 1), q = c.TP / (c.TP + c.FN || 1);
+            $('cF1').textContent = c.TP ? pct((2 * p * q) / (p + q)) : '–';
+            $('cFN').textContent = c.FN; $('cFP').textContent = c.FP;
+        }
+
+        function renderGroups() {
+            const key = $('groupBy').value, g = new Map();
+            for (const r of rows) {
+                const o = outcome(r); if (!(isCorrect(o) || isWrong(o))) continue;
+                const k = r.rec[key] !== undefined ? String(r.rec[key]) : '(none)';
+                const e = g.get(k) || { n: 0, ok: 0 }; e.n++; if (isCorrect(o)) e.ok++; g.set(k, e);
+            }
+            $('groupPanel').hidden = g.size === 0;
+            const tb = $('groupRows'); tb.replaceChildren();
+            [...g.entries()].sort((a, b) => a[1].ok / a[1].n - b[1].ok / b[1].n).forEach(([k, e]) => {
+                const tr = el('tr'); tr.appendChild(el('td', 'mono', k)); tr.appendChild(el('td', null, e.ok + ' / ' + e.n));
+                const td = el('td'); const bar = el('span', 'gbar'); const fill = el('span'); fill.style.width = (e.ok / e.n * 100) + '%';
+                bar.appendChild(fill); td.appendChild(bar); td.appendChild(el('span', 'muted', '  ' + pct(e.ok / e.n))); tr.appendChild(td); tb.appendChild(tr);
+            });
+        }
+
+        function matches(r) {
+            const o = outcome(r);
+            switch (filter) { case 'ok': return isCorrect(o); case 'bad': return isWrong(o); case 'FN': return o === 'FN'; case 'FP': return o === 'FP'; case 'error': return o === 'error'; default: return true; }
+        }
+        function badge(label) { return el('span', 'badge ' + (label || 'none'), label || 'n/a'); }
+
+        function detailRow(r) {
+            const tr = el('tr', 'detail'), td = el('td'); td.colSpan = 9;
+            td.appendChild(el('h4', null, 'Full payload')); td.appendChild(el('pre', null, r.rec.payload));
+            if (r.error) { td.appendChild(el('h4', null, 'Error')); td.appendChild(el('pre', null, r.error)); }
+            if (r.resp) {
+                td.appendChild(el('h4', null, 'Probabilities (ensemble)'));
+                td.appendChild(el('pre', null, Object.entries(r.resp.probabilities || {}).map(([k, v]) => k + ': ' + pct(v)).join('    ')));
+                if (Array.isArray(r.resp.models)) {
+                    td.appendChild(el('h4', null, 'Per model'));
+                    td.appendChild(el('pre', null, r.resp.models.map((m) => m.model + '  ' + Object.entries(m.probabilities || {}).map(([k, v]) => k + ' ' + pct(v)).join('  ')).join('\n')));
+                }
+            }
+            tr.appendChild(td); return tr;
+        }
+
+        function renderRows() {
+            const tb = $('rows'); tb.replaceChildren();
+            $('resPanel').hidden = rows.length === 0;
+            const list = rows.map((r, i) => ({ r, i })).filter(({ r }) => matches(r));
+            $('empty').hidden = list.length > 0;
+            $('empty').textContent = 'Nothing matches this filter.';
+            for (const { r, i } of list.slice(0, RENDER_CAP)) {
+                const o = outcome(r), tr = el('tr', 'main');
+                tr.appendChild(el('td', 'muted', String(r.rec.id ?? i + 1)));
+                tr.appendChild(el('td', 'mono', r.rec.attack_type ?? ''));
+                tr.appendChild(el('td', 'mono', r.rec.difficulty ?? ''));
+                tr.appendChild(el('td', 'mono', r.rec.technique ?? ''));
+                const p = el('td', 'payload', r.rec.payload); p.title = r.rec.payload.slice(0, 300); tr.appendChild(p);
+                const e = el('td'); e.appendChild(badge(r.expected)); tr.appendChild(e);
+                const g = el('td'); g.appendChild(r.resp ? badge(r.resp.label) : el('span', 'badge pending', r.error ? 'error' : 'pending')); tr.appendChild(g);
+                const c = el('td', 'mono');
+                if (r.resp) { const b = el('span', 'bar'), f = el('span'); f.style.width = (r.resp.confidence * 100) + '%'; b.appendChild(f); c.appendChild(b); c.appendChild(document.createTextNode(pct(r.resp.confidence))); }
+                tr.appendChild(c);
+                const res = el('td');
+                const txt = { TP: ['✓ Correct', 'ok'], TN: ['✓ Correct', 'ok'], FN: ['✗ Missed attack', 'no'], FP: ['✗ False alarm', 'no'], error: ['Error', 'no'], pending: ['…', 'na'], unlabeled: ['no ground truth', 'na'] }[o];
+                res.appendChild(el('span', 'res ' + txt[1], txt[0])); tr.appendChild(res);
+                tr.addEventListener('click', () => { expanded.has(i) ? expanded.delete(i) : expanded.add(i); renderRows(); });
+                tb.appendChild(tr);
+                if (expanded.has(i)) tb.appendChild(detailRow(r));
+            }
+            $('capNote').textContent = list.length > RENDER_CAP ? `Showing the first ${RENDER_CAP} of ${list.length} matching rows. Use the filters or download the results for the rest.` : '';
+        }
+        function renderAll() { renderStats(); renderGroups(); renderRows(); }
+
+        // ---------- server calls ----------
+        const base = () => $('apiUrl').value.trim().replace(/\/+$/, '');
+        function netBanner(msg) { const b = $('netErr'); b.classList.toggle('show', !!msg); b.textContent = msg || ''; }
+
+        async function checkHealth() {
+            try {
+                const r = await fetch(base() + '/health'); if (!r.ok) throw 0;
+                const j = await r.json(); $('dot').className = 'dot up';
+                $('srvText').textContent = 'Connected · ' + (j.models?.length ?? '?') + ' model(s)';
+            } catch { $('dot').className = 'dot down'; $('srvText').textContent = 'Unreachable'; }
+        }
+
+        function setRunning(on) {
+            running = on; $('runBtn').disabled = on; $('stopBtn').disabled = !on;
+            $('progress').classList.toggle('show', on);
+        }
+
+        async function run() {
+            netBanner('');
+            const { out, errors } = parseInput($('input').value);
+            const w = $('parseWarn'); w.classList.toggle('show', errors.length > 0); w.replaceChildren();
+            if (errors.length) {
+                w.appendChild(el('div', null, errors.length + ' line(s) skipped:'));
+                const ul = el('ul'); errors.slice(0, 10).forEach((m) => ul.appendChild(el('li', null, m)));
+                if (errors.length > 10) ul.appendChild(el('li', null, '…and ' + (errors.length - 10) + ' more')); w.appendChild(ul);
+            }
+            rows = out; expanded.clear(); renderAll();
+            if (!rows.length) return;
+            if (rows.some((r) => !r.expected)) {
+                w.classList.add('show'); w.appendChild(el('div', null, 'Some records have no valid "label" (benign/malicious); they are classified but not marked right or wrong.'));
+            }
+            setRunning(true); cancelled = false;
+            for (let i = 0; i < rows.length && !cancelled; i += BATCH_SIZE) {
+                const chunk = rows.slice(i, i + BATCH_SIZE);
+                try {
+                    const res = await fetch(base() + '/detect/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payloads: chunk.map((r) => r.rec.payload) }) });
+                    const body = await res.json().catch(() => null);
+                    if (!res.ok || !body || !Array.isArray(body.results) || body.results.length !== chunk.length) throw new Error((body && body.error) || 'HTTP ' + res.status);
+                    chunk.forEach((r, k) => { r.resp = body.results[k]; r.sent = true; });
+                } catch (e) {
+                    if (e && e.name === 'TypeError') {   // network / CORS failure: stop, don't hammer
+                        netBanner('Cannot reach ' + base() + '. Check the server is running and that its CORS settings allow this page’s origin (' + location.origin + ').');
+                        chunk.forEach((r) => { r.error = 'network error'; }); break;
+                    }
+                    chunk.forEach((r) => { r.error = e.message; });
+                }
+                $('progressBar').style.width = Math.min(100, ((i + chunk.length) / rows.length) * 100) + '%';
+                renderAll();
+                await new Promise((r) => setTimeout(r, 0));
+            }
+            setRunning(false); checkHealth(); renderAll();
+        }
+
+        // ---------- export ----------
+        function download(onlyWrong) {
+            const lines = rows.filter((r) => r.resp && (!onlyWrong || isWrong(outcome(r)))).map((r) =>
+                JSON.stringify({ ...r.rec, predicted: r.resp.label, confidence: r.resp.confidence, probabilities: r.resp.probabilities, outcome: outcome(r) }));
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'application/x-ndjson' }));
+            a.download = onlyWrong ? 'misclassified.jsonl' : 'results.jsonl'; a.click(); URL.revokeObjectURL(a.href);
+        }
+
+        // ---------- wiring ----------
+        const countLines = () => { const n = $('input').value.split(/\r?\n/).filter((l) => l.trim()).length; $('lineCount').textContent = n ? n + ' line(s)' : ''; };
+        $('input').addEventListener('input', countLines);
+        $('runBtn').addEventListener('click', run);
+        $('stopBtn').addEventListener('click', () => { cancelled = true; });
+        $('sampleBtn').addEventListener('click', () => { $('input').value = SAMPLE; countLines(); });
+        $('clearBtn').addEventListener('click', () => { $('input').value = ''; rows = []; expanded.clear(); countLines(); netBanner(''); $('parseWarn').classList.remove('show'); renderAll(); });
+        $('fileBtn').addEventListener('click', () => $('file').click());
+        $('file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) { $('input').value = await f.text(); countLines(); } e.target.value = ''; });
+        $('groupBy').addEventListener('change', renderGroups);
+        $('filters').addEventListener('click', (e) => { const f = e.target.dataset.f; if (!f) return; filter = f; for (const b of $('filters').children) b.classList.toggle('active', b.dataset.f === f); renderRows(); });
+        $('dlAll').addEventListener('click', () => download(false));
+        $('dlBad').addEventListener('click', () => download(true));
+        $('apiUrl').addEventListener('change', checkHealth);
+        checkHealth(); renderAll();
+    </script>
+</body>
+
+</html>

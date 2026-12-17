@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WAF Detection Dashboard</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --text: #1b1f24;
+      --muted: #5f6b7a;
+      --border: #e2e5ea;
+      --ok: #1a7f4b;
+      --ok-bg: #e3f5ec;
+      --bad: #c62828;
+      --bad-bg: #fdeaea;
+      --accent: #2457d6;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12151a;
+        --surface: #1b2027;
+        --text: #e8ebef;
+        --muted: #98a3b1;
+        --border: #2c333c;
+        --ok: #4cc58a;
+        --ok-bg: #153325;
+        --bad: #ff7b72;
+        --bad-bg: #3a1c1c;
+        --accent: #7aa2ff;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: 20px;
+      margin: 0;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 2px;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .dot.up {
+      background: var(--ok);
+    }
+
+    .dot.down {
+      background: var(--bad);
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .card .label {
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    .card .value {
+      font-size: 28px;
+      font-weight: 650;
+      margin-top: 4px;
+    }
+
+    .card.bad .value {
+      color: var(--bad);
+    }
+
+    .card.ok .value {
+      color: var(--ok);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    button {
+      font: inherit;
+      color: var(--text);
+      background: transparent;
+      border: 0;
+      padding: 7px 14px;
+      cursor: pointer;
+    }
+
+    .seg button+button {
+      border-left: 1px solid var(--border);
+    }
+
+    .seg button.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .ghost {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+    }
+
+    th {
+      text-align: left;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tr.main {
+      cursor: pointer;
+    }
+
+    tr.main:hover td {
+      background: color-mix(in srgb, var(--accent) 6%, transparent);
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .time {
+      color: var(--muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .payload {
+      font-family: var(--mono);
+      font-size: 13px;
+      max-width: 420px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .badge.malicious {
+      background: var(--bad-bg);
+      color: var(--bad);
+    }
+
+    .badge.benign {
+      background: var(--ok-bg);
+      color: var(--ok);
+    }
+
+    .conf {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 140px;
+    }
+
+    .bar {
+      flex: 1;
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .bar>span {
+      display: block;
+      height: 100%;
+    }
+
+    .bar.malicious>span {
+      background: var(--bad);
+    }
+
+    .bar.benign>span {
+      background: var(--ok);
+    }
+
+    .conf small {
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      width: 48px;
+      text-align: right;
+    }
+
+    tr.detail td {
+      background: color-mix(in srgb, var(--text) 3%, transparent);
+    }
+
+    .detail h4 {
+      margin: 0 0 6px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+    }
+
+    .detail pre {
+      margin: 0 0 12px;
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font: 13px/1.5 var(--mono);
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .probs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 16px;
+      font-size: 13px;
+    }
+
+    .probs b {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty {
+      padding: 40px 16px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .error {
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--bad-bg);
+      color: var(--bad);
+      font-size: 13px;
+      display: none;
+    }
+
+    .error.show {
+      display: block;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>WAF Detection Dashboard</h1>
+        <div class="sub">Read-only view of payloads classified by the backend</div>
+      </div>
+      <div class="status"><span class="dot" id="dot"></span><span id="statusText">Connecting…</span></div>
+    </header>
+
+    <div class="error" id="error"></div>
+
+    <section class="cards">
+      <div class="card">
+        <div class="label">Total classified</div>
+        <div class="value" id="sTotal">0</div>
+      </div>
+      <div class="card bad">
+        <div class="label">Malicious</div>
+        <div class="value" id="sMal">0</div>
+      </div>
+      <div class="card ok">
+        <div class="label">Benign</div>
+        <div class="value" id="sBen">0</div>
+      </div>
+      <div class="card">
+        <div class="label">Malicious rate</div>
+        <div class="value" id="sRate">0%</div>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <div class="seg" id="filters">
+        <button data-f="all" class="active">All</button>
+        <button data-f="malicious">Malicious</button>
+        <button data-f="benign">Benign</button>
+      </div>
+      <button class="ghost" id="pauseBtn">Pause updates</button>
+    </div>
+
+    <div class="panel">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Payload</th>
+            <th>Verdict</th>
+            <th>Confidence</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" hidden></div>
+    </div>
+    <p class="sub" style="margin-top:10px">Counters reflect the time since the backend started. Click a row for details.
+    </p>
+  </div>
+
+  <script>
+    // ---- Configuration: change these to match where your backend runs -------
+    const API_BASE = 'http://localhost:3000';
+    const POLL_MS = 2000;
+    const LIMIT = 100;
+    // --------------------------------------------------------------------------
+
+    const $ = (id) => document.getElementById(id);
+    // All dynamic text is inserted with textContent, never innerHTML: payloads are
+    // attack strings (e.g. <script>) and must never be interpreted as markup.
+    function el(tag, className, text) {
+      const n = document.createElement(tag);
+      if (className) n.className = className;
+      if (text !== undefined) n.textContent = text;
+      return n;
+    }
+    const pct = (v) => (v * 100).toFixed(1) + '%';
+
+    let data = { totals: { total: 0, malicious: 0, benign: 0 }, results: [] };
+    let filter = 'all';
+    let paused = false;
+    let lastSig = '';
+    const expanded = new Set();
+
+    function setStatus(up, msg) {
+      $('dot').className = 'dot ' + (up ? 'up' : 'down');
+      $('statusText').textContent = up ? 'Live · updated ' + new Date().toLocaleTimeString() : 'Disconnected';
+      const err = $('error');
+      err.classList.toggle('show', !up);
+      if (!up) err.textContent = msg || 'Cannot reach the backend at ' + API_BASE + '. Check that it is running and that its CORS settings allow this page’s origin.';
+    }
+
+    function renderStats() {
+      const t = data.totals;
+      $('sTotal').textContent = t.total;
+      $('sMal').textContent = t.malicious;
+      $('sBen').textContent = t.benign;
+      $('sRate').textContent = t.total ? ((t.malicious / t.total) * 100).toFixed(1) + '%' : '0%';
+    }
+
+    function detailRow(r) {
+      const tr = el('tr', 'detail');
+      const td = el('td'); td.colSpan = 4;
+      td.appendChild(el('h4', null, 'Full payload'));
+      td.appendChild(el('pre', null, r.payload));
+      td.appendChild(el('h4', null, 'Probabilities (ensemble)'));
+      const probs = el('div', 'probs');
+      for (const [k, v] of Object.entries(r.probabilities || {})) {
+        const s = el('span', null, k + ' '); s.appendChild(el('b', null, pct(v))); probs.appendChild(s);
+      }
+      td.appendChild(probs);
+      if (Array.isArray(r.models) && r.models.length > 1) {
+        td.appendChild(el('h4', null, 'Per model')); td.lastChild.style.marginTop = '12px';
+        for (const m of r.models) {
+          const line = el('div', 'probs');
+          line.appendChild(el('span', null, m.model + ':'));
+          for (const [k, v] of Object.entries(m.probabilities || {})) {
+            const s = el('span', null, k + ' '); s.appendChild(el('b', null, pct(v))); line.appendChild(s);
+          }
+          td.appendChild(line);
+        }
+      }
+      tr.appendChild(td);
+      return tr;
+    }
+
+    function renderRows() {
+      const tbody = $('rows');
+      tbody.replaceChildren();
+      const list = data.results.filter((r) => filter === 'all' || r.label === filter);
+      const empty = $('empty');
+      empty.hidden = list.length > 0;
+      if (!list.length) {
+        empty.textContent = data.results.length
+          ? 'No ' + filter + ' results in the latest ' + data.results.length + '.'
+          : 'No payloads classified yet. Send one to POST /detect from any client and it will appear here.';
+      }
+      for (const r of list) {
+        const tr = el('tr', 'main');
+        tr.appendChild(el('td', 'time', new Date(r.timestamp).toLocaleTimeString()));
+
+        const pTd = el('td', 'payload', r.payload);
+        pTd.title = r.payload.slice(0, 300);
+        tr.appendChild(pTd);
+
+        const vTd = el('td'); vTd.appendChild(el('span', 'badge ' + r.label, r.label)); tr.appendChild(vTd);
+
+        const cTd = el('td'); const conf = el('div', 'conf');
+        const bar = el('div', 'bar ' + r.label); const fill = el('span'); fill.style.width = (r.confidence * 100) + '%';
+        bar.appendChild(fill); conf.appendChild(bar); conf.appendChild(el('small', null, pct(r.confidence)));
+        cTd.appendChild(conf); tr.appendChild(cTd);
+
+        tr.addEventListener('click', () => {
+          if (expanded.has(r.id)) expanded.delete(r.id); else expanded.add(r.id);
+          render(true);
+        });
+        tbody.appendChild(tr);
+        if (expanded.has(r.id)) tbody.appendChild(detailRow(r));
+      }
+    }
+
+    // Re-render only when something changed, so text selection inside an open row isn't lost.
+    function render(force) {
+      const sig = data.totals.total + '|' + filter;
+      if (!force && sig === lastSig) return;
+      lastSig = sig;
+      renderStats();
+      renderRows();
+    }
+
+    async function poll() {
+      if (paused) return;
+      try {
+        const res = await fetch(API_BASE + '/results?limit=' + LIMIT);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        data = await res.json();
+        setStatus(true);
+        render(false);
+      } catch (e) {
+        setStatus(false);
+      }
+    }
+
+    $('filters').addEventListener('click', (e) => {
+      const f = e.target.dataset.f;
+      if (!f) return;
+      filter = f;
+      for (const b of $('filters').children) b.classList.toggle('active', b.dataset.f === f);
+      render(true);
+    });
+    $('pauseBtn').addEventListener('click', () => {
+      paused = !paused;
+      $('pauseBtn').textContent = paused ? 'Resume updates' : 'Pause updates';
+      if (!paused) poll();
+    });
+
+    render(true);
+    poll();
+    setInterval(poll, POLL_MS);
+  </script>
+</body>
+
+</html>
